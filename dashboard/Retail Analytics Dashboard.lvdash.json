@@ -1,0 +1,1092 @@
+{
+  "datasets": [
+    {
+      "name": "0e1a7cb0",
+      "displayName": "daily_revenu_and_orders",
+      "queryLines": [
+        "select\r\n",
+        "    sale_date,\r\n",
+        "    total_revenue,\r\n",
+        "    total_orders,\r\n",
+        "    active_customers\r\n",
+        "from retail_catalog.retail_db.gold_daily_sales\r\n",
+        "order by sale_date desc\r\n",
+        "limit 90;"
+      ]
+    },
+    {
+      "name": "07beb0a5",
+      "displayName": "top_10_products",
+      "queryLines": [
+        "select\r\n",
+        "    StockCode,\r\n",
+        "    Description,\r\n",
+        "    order_count,\r\n",
+        "    unique_buyers\r\n",
+        "from retail_catalog.retail_db.top_products\r\n",
+        "order by total_revenue desc\r\n",
+        "limit 10;"
+      ]
+    },
+    {
+      "name": "4454668e",
+      "displayName": "customer_segmentation_distribution",
+      "queryLines": [
+        "select\r\n",
+        "    customer_segment,\r\n",
+        "    count(*) as customer_count,\r\n",
+        "    round(count(*) * 100.0/ sum(count(*)) over(), 2) as percentage\r\n",
+        "from retail_catalog.retail_db.rfm_segmentation\r\n",
+        "group by customer_segment\r\n",
+        "order by customer_count desc;\r\n"
+      ]
+    },
+    {
+      "name": "2c50f09e",
+      "displayName": "country_wise_performance",
+      "queryLines": [
+        "select\r\n",
+        "    country,\r\n",
+        "    total_customers,\r\n",
+        "    total_orders,\r\n",
+        "    round(total_revenue, 2) as total_revenue,\r\n",
+        "    round(avg_order_value, 2) as avg_order_value\r\n",
+        "from retail_catalog.retail_db.country_sales\r\n",
+        "order by total_revenue desc\r\n",
+        "limit 15; \r\n"
+      ]
+    },
+    {
+      "name": "a6c0bc73",
+      "displayName": "kpi_cards",
+      "queryLines": [
+        "select\r\n",
+        "    (select round(sum(total_revenue), 0) from retail_catalog.retail_db.gold_daily_sales) as total_revenue,\r\n",
+        "    (select sum(total_orders) from retail_catalog.retail_db.gold_daily_sales) as total_orders,\r\n",
+        "    (select count(distinct(Customer_Id)) from retail_catalog.retail_db.rfm_segmentation) as total_customers;\r\n"
+      ]
+    },
+    {
+      "name": "2c2e8099",
+      "displayName": "rfm_segmentation",
+      "queryLines": [
+        "select\r\n",
+        "    Customer_Id,\r\n",
+        "    recency_days,\r\n",
+        "    frequency,\r\n",
+        "    round(monetary_value, 2) as monetary,\r\n",
+        "    customer_segment\r\n",
+        "from retail_catalog.retail_db.rfm_segmentation\r\n",
+        "order by monetary_value desc\r\n",
+        "limit 100;"
+      ]
+    },
+    {
+      "name": "0fde6ad5",
+      "displayName": "daily_revenu_and_orders (Forecasted)",
+      "queryLines": [
+        "WITH original_table AS (\n",
+        "    SELECT \n",
+        "  DATE_TRUNC(\"MONTH\", `sale_date`) AS sale_date,\n",
+        "  SUM(`total_revenue`) AS total_revenue\n",
+        "FROM (\n",
+        "    select\r\n",
+        "    sale_date,\r\n",
+        "    total_revenue,\r\n",
+        "    total_orders,\r\n",
+        "    active_customers\r\n",
+        "from retail_catalog.retail_db.gold_daily_sales\r\n",
+        "order by sale_date desc\r\n",
+        "limit 90\n",
+        ") GROUP BY 1\n",
+        "  ),\n",
+        "  dates AS (\n",
+        "    SELECT \n",
+        "      MAX(sale_date) AS max_date_column,\n",
+        "      MIN(sale_date) AS min_date_column,\n",
+        "      MAX_BY(total_revenue, sale_date) AS total_revenue\n",
+        "    FROM original_table\n",
+        "  ),\n",
+        "  forecast_table AS (\n",
+        "    SELECT \n",
+        "      sale_date,\n",
+        "      total_revenue_forecast,\n",
+        "      total_revenue_upper,\n",
+        "      total_revenue_lower,\n",
+        "      NULL AS total_revenue\n",
+        "    FROM AI_FORECAST(\n",
+        "      TABLE(original_table),\n",
+        "      horizon => (\n",
+        "        SELECT\n",
+        "          max_date_column + MAKE_DT_INTERVAL(CAST(FLOOR(DATEDIFF(max_date_column, min_date_column) * 0.5) AS INT), 0, 0, 0)\n",
+        "        FROM dates\n",
+        "      ),\n",
+        "      time_col => 'sale_date',\n",
+        "      value_col => 'total_revenue'\n",
+        "    )\n",
+        "  )\n",
+        "\n",
+        "  SELECT * FROM forecast_table\n",
+        "  UNION ALL\n",
+        "  SELECT\n",
+        "    sale_date,\n",
+        "    NULL AS total_revenue_forecast,\n",
+        "    NULL AS total_revenue_upper,\n",
+        "    NULL AS total_revenue_lower,\n",
+        "    total_revenue\n",
+        "  FROM original_table\n",
+        "    WHERE sale_date < (SELECT max_date_column FROM dates)\n",
+        "  UNION ALL\n",
+        "  SELECT\n",
+        "    max_date_column AS sale_date,\n",
+        "    total_revenue AS total_revenue_forecast,\n",
+        "    total_revenue AS total_revenue_upper,\n",
+        "    total_revenue AS total_revenue_lower,\n",
+        "    total_revenue\n",
+        "  FROM\n",
+        "    dates"
+      ]
+    },
+    {
+      "name": "at_risk_customers",
+      "displayName": "At-Risk Customers",
+      "queryLines": [
+        "select\n",
+        "  Customer_Id,\n",
+        "  recency_days,\n",
+        "  frequency,\n",
+        "  round(monetary_value, 2) as monetary,\n",
+        "  customer_segment\n",
+        "from\n",
+        "  retail_catalog.retail_db.rfm_segmentation\n",
+        "where\n",
+        "  customer_segment = 'At Risk'\n",
+        "order by\n",
+        "  monetary_value desc"
+      ],
+      "catalog": "retail_catalog",
+      "schema": "retail_db"
+    }
+  ],
+  "pages": [
+    {
+      "name": "31957479",
+      "displayName": "Retail_Analytics_Dashboard",
+      "layout": [
+        {
+          "widget": {
+            "name": "d249fcd5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "4454668e",
+                  "fields": [
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    },
+                    {
+                      "name": "sum(customer_count)",
+                      "expression": "SUM(`customer_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block\"><span style=\"font-weight: 700;\">Customer Segmentation Distribution</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "<span style=\"text-align:center;display:block;\">RFM-based customer segments ranked by count and share of total customer base.</span>",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 1
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 2
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 3
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 4
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 5
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 6
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 7
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 8
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 9
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 10
+                  }
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "customer_segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(customer_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "customer_segment",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "At Risk",
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 4
+                        }
+                      },
+                      {
+                        "value": "Hibernating",
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 9
+                        }
+                      },
+                      {
+                        "value": "Loyal Customers",
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 7
+                        }
+                      },
+                      {
+                        "value": "New Customer",
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 6
+                        }
+                      },
+                      {
+                        "value": "Others",
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 8
+                        }
+                      },
+                      {
+                        "value": "Potential Loyalists",
+                        "color": {
+                          "themeColorType": "selectionColor"
+                        }
+                      },
+                      {
+                        "value": "Promising",
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 1
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "ff2e9e41",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "07beb0a5",
+                  "fields": [
+                    {
+                      "name": "unique_buyers",
+                      "expression": "`unique_buyers`"
+                    },
+                    {
+                      "name": "Description",
+                      "expression": "`Description`"
+                    },
+                    {
+                      "name": "order_count",
+                      "expression": "`order_count`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block\"><span style=\"font-weight: 700;\">Top Products by Unique Buyers</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "<span style=\"text-align:center;display:block;\">Distribution of unique customer reach across top 10 best-selling products.</span>",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "unique_buyers",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Description",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "extra": [
+                  {
+                    "fieldName": "order_count"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "c47b0f56",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2c50f09e",
+                  "fields": [
+                    {
+                      "name": "avg(total_orders)",
+                      "expression": "AVG(`total_orders`)"
+                    },
+                    {
+                      "name": "sum(total_revenue)",
+                      "expression": "SUM(`total_revenue`)"
+                    },
+                    {
+                      "name": "country",
+                      "expression": "`country`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;\">Revenue by Country</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "<span style=\"text-align:center;display:block;\">Total revenue by country with average order count shown by color intensity.</span>",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(total_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "country",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "color": {
+                  "fieldName": "avg(total_orders)",
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "scheme",
+                      "scheme": "blues"
+                    }
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "9da18c2f",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0e1a7cb0",
+                  "fields": [
+                    {
+                      "name": "sum(active_customers)",
+                      "expression": "SUM(`active_customers`)"
+                    },
+                    {
+                      "name": "monthly(sale_date)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `sale_date`)"
+                    },
+                    {
+                      "name": "sum(total_revenue)",
+                      "expression": "SUM(`total_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;\">Monthly Revenue Trend</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 4
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 2
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 3
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 4
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 5
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 6
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 7
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 8
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 9
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 10
+                  }
+                ],
+                "marker": {
+                  "shape": "star"
+                }
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(sale_date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(total_revenue)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "size": {
+                  "fieldName": "sum(active_customers)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b2ac1a7d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0fde6ad5",
+                  "fields": [
+                    {
+                      "name": "sale_date",
+                      "expression": "`sale_date`"
+                    },
+                    {
+                      "name": "total_revenue",
+                      "expression": "`total_revenue`"
+                    },
+                    {
+                      "name": "total_revenue_forecast",
+                      "expression": "`total_revenue_forecast`"
+                    },
+                    {
+                      "name": "total_revenue_upper",
+                      "expression": "`total_revenue_upper`"
+                    },
+                    {
+                      "name": "total_revenue_lower",
+                      "expression": "`total_revenue_lower`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;\">Forecast of Monthly Revenue Trend</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 1,
+              "mark": {
+                "colors": [
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 4
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 2
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 3
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 4
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 5
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 6
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 7
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 8
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 9
+                  },
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 10
+                  }
+                ],
+                "marker": {
+                  "shape": "star"
+                }
+              },
+              "widgetType": "forecast-line",
+              "encodings": {
+                "x": {
+                  "fieldName": "sale_date",
+                  "displayName": "sale_date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "original": {
+                    "fieldName": "total_revenue",
+                    "displayName": "sum of total revenue"
+                  },
+                  "prediction": {
+                    "fieldName": "total_revenue_forecast",
+                    "displayName": "Sum of total_revenue_forecast"
+                  },
+                  "predictionUpper": {
+                    "fieldName": "total_revenue_upper",
+                    "displayName": "Sum of total_revenue_upper"
+                  },
+                  "predictionLower": {
+                    "fieldName": "total_revenue_lower",
+                    "displayName": "Sum of total_revenue_lower"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 10,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "cced1d89",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "at_risk_customers",
+                  "fields": [
+                    {
+                      "name": "Customer_Id",
+                      "expression": "`Customer_Id`"
+                    },
+                    {
+                      "name": "recency_days",
+                      "expression": "`recency_days`"
+                    },
+                    {
+                      "name": "frequency",
+                      "expression": "`frequency`"
+                    },
+                    {
+                      "name": "monetary",
+                      "expression": "`monetary`"
+                    },
+                    {
+                      "name": "customer_segment",
+                      "expression": "`customer_segment`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showDescription": true,
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;\">At-Risk Customers</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "<span style=\"text-align:center;display:block;\">High-value customers in the 'At Risk' segment for retention outreach.</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "Customer_Id",
+                    "headerAlignment": "left",
+                    "useForSearch": true
+                  },
+                  {
+                    "fieldName": "recency_days",
+                    "headerAlignment": "right"
+                  },
+                  {
+                    "fieldName": "frequency",
+                    "headerAlignment": "right"
+                  },
+                  {
+                    "fieldName": "monetary",
+                    "headerAlignment": "right"
+                  },
+                  {
+                    "fieldName": "customer_segment",
+                    "headerAlignment": "left"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 17,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "total-customers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "a6c0bc73",
+                  "fields": [
+                    {
+                      "name": "sum(total_customers)",
+                      "expression": "SUM(`total_customers`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;\">Total Customers</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_customers)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "total-revenue",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "a6c0bc73",
+                  "fields": [
+                    {
+                      "name": "sum(total_revenue)",
+                      "expression": "SUM(`total_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;\">Total Revenue</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_revenue)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "total-orders-1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "a6c0bc73",
+                  "fields": [
+                    {
+                      "name": "sum(total_orders)",
+                      "expression": "SUM(`total_orders`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;\">Total Orders</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_orders)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 4
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "c6efde56",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "e8b2007c",
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": false
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": []
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F0F0F0",
+        "dark": "#121317"
+      },
+      "widgetBackgroundColor": {
+        "light": "#F0F0F0",
+        "dark": "#121317"
+      },
+      "widgetBorderColor": {
+        "light": "#171717",
+        "dark": "#9D9DA0"
+      },
+      "fontColor": {
+        "light": "#404040",
+        "dark": "#F7F5F2"
+      },
+      "selectionColor": {
+        "light": "#0061FE",
+        "dark": "#5A9FFF"
+      },
+      "visualizationColors": [
+        "#377EB8",
+        "#4DAF4A",
+        "#984EA3",
+        "#FF7F00",
+        "#FFFF33",
+        "#A65628",
+        "#F781BF"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "fontFamily": "Roboto Mono",
+      "widgetPadding": 16,
+      "widgetMargin": 0,
+      "widgetCornerRadius": 0,
+      "widgetShadow": 0,
+      "continuousGradient": {
+        "lightMode": {
+          "fromCategoricalIndex": 0
+        },
+        "darkMode": {
+          "fromCategoricalIndex": 0
+        }
+      },
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Roboto Mono",
+          "fontColor": {
+            "light": "#404040",
+            "dark": "#F7F5F2"
+          },
+          "fontSize": 13,
+          "fontWeight": 400
+        },
+        "widgetTitle": {
+          "fontSize": 15,
+          "fontWeight": 500
+        },
+        "widgetDescription": {
+          "fontSize": 13,
+          "fontWeight": 400
+        },
+        "fieldTitle": {
+          "textCase": "TEXT_CASE_UPPERCASE",
+          "fontColor": {
+            "light": "#535353",
+            "dark": "#DEDDDA"
+          },
+          "fontSize": 12,
+          "fontWeight": 400
+        },
+        "fieldValue": {
+          "fontColor": {
+            "light": "#535353",
+            "dark": "#DEDDDA"
+          },
+          "fontSize": 12,
+          "fontWeight": 400
+        }
+      },
+      "gridLineColor": {
+        "light": "#D1D1D1",
+        "dark": "#3B3B3E"
+      },
+      "axisLineColor": {
+        "light": "#C1C1C1",
+        "dark": "#4F5052"
+      }
+    },
+    "applyModeEnabled": false
+  }
+}

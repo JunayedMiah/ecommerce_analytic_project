@@ -1,6 +1,6 @@
 # Real-Time E-Commerce Customer Insights Dashboard
 
-An end-to-end Medallion architecture pipeline on Databricks that turns raw e-commerce transactions into an executive dashboard: revenue trends, top products, country performance, and RFM-based customer segmentation, showing the latest data each time it is refreshed.
+An end-to-end **Medallion architecture** pipeline on Databricks that turns raw e-commerce transactions into an executive dashboard: revenue trends, top products, country performance, and RFM-based customer segmentation, showing the latest data each time it is refreshed.
 
 ![Databricks](https://img.shields.io/badge/Databricks-FF3621?style=flat-square&logo=databricks&logoColor=white)
 ![Delta Lake](https://img.shields.io/badge/Delta_Lake-00ADD8?style=flat-square)

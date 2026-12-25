@@ -15,7 +15,7 @@ Cross-selling and retention decisions are only as good as the data behind them. 
 
 ## Dataset
 
-Online Retail II, UCI Machine Learning Repository. UK-based online retail store, 2009 to 2011, about 1,067,371 rows across 8 columns: Invoice, StockCode, Description, Quantity, InvoiceDate, Price, Customer ID, Country.
+Online Retail II, UCI Machine Learning Repository. UK-based online retail store, 2010 to 2011, about 541,910 rows across 8 columns: Invoice, StockCode, Description, Quantity, InvoiceDate, Price, Customer ID, Country.
 
 ## Architecture
 

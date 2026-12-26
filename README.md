@@ -1,4 +1,4 @@
-# Real-Time E-Commerce Customer Insights Dashboard
+# E-Commerce Customer Insights Dashboard
 
 An end-to-end **Medallion architecture** pipeline on Databricks that turns raw e-commerce transactions into an executive dashboard: revenue trends, top products, country performance, and RFM-based customer segmentation, showing the latest data each time it is refreshed.
 
@@ -25,7 +25,7 @@ Six stages, each building on the last:
 Raw CSVs land here. The full dataset is split into 50,000-row batches to simulate real incremental arrival rather than one bulk load.
 
 **2. Auto Loader (Structured Streaming)**
-Watches the landing zone continuously. New files are picked up as they arrive without rescanning the whole directory, which is what makes this near real-time rather than a nightly batch job.
+New files are picked up as they arrive without rescanning the whole directory, which is what makes this near real-time rather than a nightly batch job.
 
 **3. Bronze table**
 Raw data written exactly as read, no cleaning. This is the immutable audit trail; if a downstream cleaning rule turns out wrong, reprocessing starts here rather than needing to re-ingest from source.
